@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BarChart3, CalendarCheck, CalendarDays, Columns3, Command, ExternalLink, Map, MessageSquare, Moon, MoreHorizontal, Package, Plus, Search, Settings, Sun, Users } from "lucide-react";
+import { BarChart3, CalendarCheck, CalendarDays, Columns3, Command, ExternalLink, Globe, Map, MessageSquare, Moon, MoreHorizontal, Package, Plus, Search, Settings, Sun, Users } from "lucide-react";
 import { AppProvider, useApp } from "./app-provider";
 import { Button } from "./ui";
 import { QuickAdd } from "./quick-add";
@@ -11,8 +11,8 @@ import { Toasts } from "./toasts";
 import { ProspectSheet } from "./prospect-sheet";
 import { ProspectMenuProvider } from "./prospect-menu";
 
-/** Site vitrine de Wayle Production (s'ouvre dans un nouvel onglet). */
-export const SITE_URL = "https://wayle.fr";
+import { SITE_URL } from "@/lib/site";
+export { SITE_URL };
 
 export const NAV = [
   { href: "/aujourdhui", label: "Aujourd'hui", icon: CalendarCheck },
@@ -23,6 +23,7 @@ export const NAV = [
   { href: "/messages", label: "Messages", icon: MessageSquare },
   { href: "/offres", label: "Offres", icon: Package },
   { href: "/statistiques", label: "Statistiques", icon: BarChart3 },
+  { href: "/site", label: "Site", icon: Globe },
   { href: "/parametres", label: "Paramètres", icon: Settings },
 ] as const;
 
