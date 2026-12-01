@@ -10,15 +10,23 @@ export const DEPARTEMENTS = ["76", "27"];
 export const ymd = (d: Date) => d.toISOString().slice(0, 10);
 export const addDays = (iso: string, n: number) => ymd(new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000));
 
-/** Requête multicritère : établissements actifs créés depuis `since`, dans les deux départements. */
-export function sireneQuery(since: string): string {
-  const dep = DEPARTEMENTS.map((d) => `codePostalEtablissement:${d}*`).join(" OR ");
-  return `dateCreationEtablissement:[${since} TO *] AND etatAdministratifEtablissement:A AND (${dep})`;
+/**
+ * Requêtes multicritères : établissements créés depuis `since`, dans les deux départements.
+ * Plusieurs écritures, de la plus précise à la plus simple : l'API répond 400 à une syntaxe qu'elle n'accepte pas
+ * (l'état administratif est une variable historisée, qui s'écrit dans periode(…)), on passe alors à la suivante.
+ */
+export function sireneQueries(since: string): string[] {
+  const date = `dateCreationEtablissement:[${since} TO *]`;
+  const wild = "(" + DEPARTEMENTS.map((d) => `codePostalEtablissement:${d}*`).join(" OR ") + ")";
+  const range = "(" + DEPARTEMENTS.map((d) => `codePostalEtablissement:[${d}000 TO ${d}999]`).join(" OR ") + ")";
+  return [`${date} AND periode(etatAdministratifEtablissement:A) AND ${wild}`, `${date} AND ${wild}`, `${date} AND ${range}`];
 }
 
-export function sireneUrl(since: string, cursor: string, count = 1000): string {
-  const q = new URLSearchParams({ q: sireneQuery(since), nombre: String(count), curseur: cursor });
-  return `${SIRENE_URL}?${q.toString()}`;
+export function sireneUrl(since: string, cursor: string, count = 1000, variant = 0): string {
+  const queries = sireneQueries(since);
+  // Espaces écrits « %20 » (pas « + ») : certaines passerelles d'API ne lisent pas « + » comme une espace.
+  const enc = encodeURIComponent;
+  return `${SIRENE_URL}?q=${enc(queries[Math.min(variant, queries.length - 1)])}&nombre=${count}&curseur=${enc(cursor)}`;
 }
 
 type Raw = Record<string, unknown>;
@@ -54,7 +62,9 @@ export function parseEstablishment(e: unknown): OpeningCandidate | null {
   const r = obj(e);
   const siret = txt(r.siret);
   if (!siret || obj(r).statutDiffusionEtablissement === "N") return null;
-  if (r.etatAdministratifEtablissement && r.etatAdministratifEtablissement !== "A") return null;
+  const per0 = obj(Array.isArray(r.periodesEtablissement) ? r.periodesEtablissement[0] : {});
+  const state = txt(per0.etatAdministratifEtablissement) ?? txt(r.etatAdministratifEtablissement);
+  if (state && state !== "A") return null; // établissement fermé
   const name = openingName(r);
   if (!name) return null;
   const { street, postal, city } = openingAddress(r);
@@ -80,20 +90,35 @@ export class SireneError extends Error {
 
 export interface SireneDeps { apiKey: string; fetchImpl?: typeof fetch; maxPages?: number; timeoutMs?: number }
 
+/** Message d'explication renvoyé par l'API dans le corps d'une erreur (« header.message »), raccourci. */
+async function apiMessage(res: Response): Promise<string> {
+  const j = obj(await res.json().catch(() => null));
+  const m = txt(obj(j.header).message) ?? txt(j.message) ?? txt(j.fault);
+  return m ? m.slice(0, 220) : "";
+}
+
 /** Parcourt les résultats (pagination par curseur) et renvoie les établissements lisibles, dans la limite de `maxPages`. */
 export async function fetchSirene(since: string, deps: SireneDeps): Promise<{ items: OpeningCandidate[]; total: number }> {
   const f = deps.fetchImpl ?? fetch;
   const items: OpeningCandidate[] = [];
-  let cursor = "*", total = 0;
+  let cursor = "*", total = 0, variant = 0, firstError = "";
   for (let page = 0; page < (deps.maxPages ?? 6); page++) {
     let res: Response;
-    try {
-      res = await f(sireneUrl(since, cursor), { headers: { accept: "application/json", "X-INSEE-Api-Key-Integration": deps.apiKey }, signal: AbortSignal.timeout(deps.timeoutMs ?? 25000) });
-    } catch { throw new SireneError("unreachable", "L'API Sirene ne répond pas."); }
+    for (;;) {
+      try {
+        res = await f(sireneUrl(since, cursor, 1000, variant), { headers: { accept: "application/json", "X-INSEE-Api-Key-Integration": deps.apiKey }, signal: AbortSignal.timeout(deps.timeoutMs ?? 25000) });
+      } catch { throw new SireneError("unreachable", "L'API Sirene ne répond pas."); }
+      // Requête refusée avant tout résultat : on essaie l'écriture suivante.
+      if (res.status === 400 && cursor === "*" && variant < sireneQueries(since).length - 1) { firstError ||= await apiMessage(res); variant++; continue; }
+      break;
+    }
     if (res.status === 401 || res.status === 403) throw new SireneError("bad_key", "La clé Sirene est refusée : vérifie INSEE_API_KEY (et que l'API Sirene est bien souscrite sur le portail de l'INSEE).");
     if (res.status === 404) break; // aucun résultat
     if (res.status === 429) throw new SireneError("rate_limited", "Trop de demandes à l'API Sirene, nouvel essai à la prochaine actualisation.");
-    if (!res.ok) throw new SireneError("upstream", `L'API Sirene a répondu ${res.status}.`);
+    if (!res.ok) {
+      const detail = [firstError, await apiMessage(res)].filter(Boolean).join(" / ");
+      throw new SireneError("upstream", `L'API Sirene a répondu ${res.status}${detail ? ` : ${detail}` : ""}. Requête : ${sireneQueries(since)[variant]}`);
+    }
     const json = obj(await res.json().catch(() => null));
     const header = obj(json.header);
     total = Number(header.total) || total;

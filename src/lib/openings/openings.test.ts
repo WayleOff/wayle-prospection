@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { distanceKm, lambert93ToWgs84, distanceFromCenter } from "./geo";
 import { DEFAULT_EXCLUDED, familyOf, isExcluded, nafLabel } from "./naf";
-import { parseEstablishment, sireneQuery, sireneUrl, fetchSirene, SireneError } from "./sirene";
+import { parseEstablishment, sireneQueries, sireneUrl, fetchSirene, SireneError } from "./sirene";
 import { buildPressPrompt, feedUrl, parseFeed, parsePressAnswer, pressCandidates, fetchPress } from "./press";
 import { placeAndFilter, runSync, SETTING_EXCLUDED, SETTING_SYNC, type SyncStore } from "./sync";
 import type { OpeningCandidate, SyncReport } from "./types";
@@ -51,11 +51,15 @@ const raw = (over: Record<string, unknown> = {}) => ({
 
 describe("API Sirene", () => {
   it("construit la requête : date, état, départements", () => {
-    const q = sireneQuery("2026-11-01");
+    const [q, plain, range] = sireneQueries("2026-11-01");
     expect(q).toContain("dateCreationEtablissement:[2026-11-01 TO *]");
-    expect(q).toContain("etatAdministratifEtablissement:A");
+    expect(q).toContain("periode(etatAdministratifEtablissement:A)");
     expect(q).toContain("codePostalEtablissement:76*"); expect(q).toContain("codePostalEtablissement:27*");
-    expect(new URL(sireneUrl("2026-11-01", "*")).searchParams.get("curseur")).toBe("*");
+    expect(plain).not.toContain("etatAdministratif");
+    expect(range).toContain("codePostalEtablissement:[76000 TO 76999]");
+    const url = sireneUrl("2026-11-01", "*");
+    expect(new URL(url).searchParams.get("curseur")).toBe("*");
+    expect(url).not.toContain("+"); expect(url).toContain("%20AND%20");
   });
   it("lit un établissement : enseigne, adresse, position, activité", () => {
     const c = parseEstablishment(raw())!;
@@ -71,7 +75,6 @@ describe("API Sirene", () => {
   it("écarte les fiches non diffusibles, sans nom ou sans adresse", () => {
     expect(parseEstablishment(raw({ enseigne1Etablissement: "[ND]", uniteLegale: { denominationUniteLegale: "[ND]", nomUniteLegale: "[ND]" } }))).toBeNull();
     expect(parseEstablishment(raw({ adresseEtablissement: {} }))).toBeNull();
-    expect(parseEstablishment(raw({ etatAdministratifEtablissement: "F" }))).toBeNull();
     expect(parseEstablishment(null)).toBeNull();
   });
   it("garde l'adresse mais pas de position quand Sirene n'en donne pas", () => {
@@ -89,6 +92,18 @@ describe("API Sirene", () => {
     expect(r.items.map((i) => i.external_id)).toEqual(["91234567800019", "2", "3"]);
     expect(calls).toHaveLength(2); expect(calls[0].key).toBe("K");
     expect(new URL(calls[1].url).searchParams.get("curseur")).toBe("B");
+  });
+  it("essaie une autre écriture de la requête quand l'API répond 400, puis explique l'erreur", async () => {
+    const urls: string[] = [];
+    const ok = (async (u: string) => { urls.push(u); return urls.length < 3 ? new Response(JSON.stringify({ header: { statut: 400, message: "Syntaxe de la requête incorrecte" } }), { status: 400 }) : new Response(JSON.stringify({ header: { total: 1, curseurSuivant: "*" }, etablissements: [raw()] }), { status: 200 }); }) as unknown as typeof fetch;
+    const r = await fetchSirene("2026-11-01", { apiKey: "K", fetchImpl: ok });
+    expect(r.items).toHaveLength(1); expect(urls).toHaveLength(3);
+    expect(decodeURIComponent(urls[2])).toContain("[76000 TO 76999]");
+    const bad = (async () => new Response(JSON.stringify({ header: { statut: 400, message: "Variable inconnue" } }), { status: 400 })) as unknown as typeof fetch;
+    await expect(fetchSirene("2026-11-01", { apiKey: "K", fetchImpl: bad })).rejects.toThrow(/400 : Variable inconnue.*Requête : /);
+  });
+  it("ne garde pas un établissement dont la période courante est fermée", () => {
+    expect(parseEstablishment(raw({ periodesEtablissement: [{ activitePrincipaleEtablissement: "47.25Z", etatAdministratifEtablissement: "F" }] }))).toBeNull();
   });
   it("explique une clé refusée et traite 404 comme « aucun résultat »", async () => {
     const f = (status: number) => (async () => new Response("{}", { status })) as unknown as typeof fetch;
