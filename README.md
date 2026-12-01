@@ -82,7 +82,7 @@ Page **Statistiques**, avec un sélecteur de période (30 jours, 90 jours, 12 mo
 ## Carte
 
 Page **Carte** : une pastille par prospect, de la couleur de son étape ; un clic ouvre la fiche. Filtres par catégorie, par étape, ou « Action prévue cette semaine ». Fond de carte OpenStreetMap.
-- Les fiches qui ont une adresse mais pas de position se placent avec **Localiser les adresses** : les adresses sont envoyées à la Base Adresse Nationale (api-adresse.data.gouv.fr, service public gratuit, sans clé). Un résultat peu sûr (score < 0,5) est laissé de côté. Une fiche sans adresse ne peut pas être placée.
+- Les fiches qui ont une adresse mais pas de position se placent avec **Localiser les adresses** : les adresses sont envoyées à la Base Adresse Nationale (service de géocodage de l'IGN, data.geopf.fr, public et gratuit, sans clé ; l'ancienne adresse api-adresse.data.gouv.fr a fermé fin janvier 2026). Un résultat peu sûr (score < 0,5) est laissé de côté. Une fiche sans adresse ne peut pas être placée.
 - Les fiches importées ou créées plus tard sont à localiser de la même façon (le bouton réapparaît).
 
 ## Calendrier
@@ -96,6 +96,26 @@ Paramètres → **Colonnes du pipeline** : ajouter, renommer, recolorer, réordo
 ## Exports CSV
 
 Statistiques → **Exports CSV** : le **bilan des 7 derniers jours** (une ligne par action : date, prospect, type, canal, détail) et **tous les prospects** (une ligne par fiche, tous les champs). Fichiers CSV (séparateur « ; », accents lus par Excel), créés dans le navigateur. C'est le filet de sécurité conseillé : un export par semaine, à ranger dans un dossier. Il n'est pas automatique (l'outil ne tourne pas en tâche de fond).
+
+## Nouvelles ouvertures de commerces (Rouen + 30 km)
+
+Onglet **Ouvertures** : les établissements créés à moins de 30 km de Rouen, avec un bouton **Ajouter aux prospects** (la fiche reprend nom, adresse, position sur la carte, activité, date d'ouverture, source) et une pastille avec le nombre de nouveautés dans le menu. Deux sources :
+- **Registre officiel Sirene (Insee)** : établissements actifs créés depuis la dernière actualisation en Seine-Maritime et dans l'Eure, puis filtrés à 30 km. L'API ouverte « Recherche d'entreprises » n'a pas de filtre par date de création : on utilise donc l'**API Sirene de l'Insee** (gratuite, clé à créer sur portail-api.insee.fr : compte, souscrire à l'API Sirene, créer une clé). La position vient des coordonnées Sirene, sinon de la Géoplateforme (IGN).
+- **Presse et sites locaux** : flux Google Actualités sur « ouverture / ouvre ses portes / nouvelle enseigne » à Rouen et alentours ; Claude ne garde que les titres qui annoncent l'ouverture d'un établissement précis et nommé (rien n'est inventé : tout vient du titre ; la fiche renvoie vers l'article).
+
+**Activités suivies** : tout est suivi sauf ce qui est décoché dans « Activités suivies » (par défaut : holdings et finance, SCI et immobilier, administrations et associations, agriculture). Ne concerne que le registre officiel.
+
+**Mise à jour automatique** : `vercel.json` programme un appel chaque matin à 5 h UTC (6 h ou 7 h à Paris). Le bouton « Actualiser » fait la même chose à la demande. Réglages Vercel (Settings → Environment Variables, Production) :
+| Variable | Rôle |
+|---|---|
+| `INSEE_API_KEY` | clé de l'API Sirene (sans elle, la source « registre officiel » est désactivée et la page l'indique) |
+| `ANTHROPIC_API_KEY` | déjà utilisée ailleurs ; sert à lire les articles (sans elle, la source « presse » est désactivée) |
+| `CRON_SECRET` | une longue valeur au hasard : Vercel l'envoie à la tâche du matin, qui refuse tout appel sans elle |
+| `SUPABASE_SERVICE_ROLE_KEY` | clé « service_role » du projet Supabase (Settings → API), **secrète, jamais dans le navigateur** : sert uniquement à la tâche du matin, qui n'a pas de session |
+
+Sans `CRON_SECRET` et `SUPABASE_SERVICE_ROLE_KEY`, seul le bouton « Actualiser » fonctionne. Migration SQL : `supabase/migrations/20261201000000_openings.sql` (la page affiche le SQL à coller tant qu'elle manque). La première actualisation remonte les 21 derniers jours, les suivantes reprennent là où la précédente s'est arrêtée.
+
+Limites : une date de création au registre n'est pas toujours l'ouverture au public ; les entrepreneurs individuels qui ont demandé la diffusion partielle n'apparaissent pas (Sirene masque leur nom) ; les titres de presse ne donnent pas toujours l'adresse (la position est alors celle de la commune). Les données Sirene sont en licence ouverte ; le flux Google Actualités est destiné à un usage personnel : si l'usage de l'outil change, remplacer cette source par des flux directs des journaux.
 
 ## Menu clic droit
 

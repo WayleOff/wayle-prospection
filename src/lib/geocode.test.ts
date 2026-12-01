@@ -4,7 +4,7 @@ import { geocodeUrl, parseGeocode } from "./geocode";
 describe("géocodage", () => {
   it("construit l'URL avec un biais vers Rouen", () => {
     const u = new URL(geocodeUrl("12 rue du Gros-Horloge, Rouen"));
-    expect(u.host).toBe("api-adresse.data.gouv.fr");
+    expect(u.host).toBe("data.geopf.fr");
     expect(u.searchParams.get("q")).toBe("12 rue du Gros-Horloge, Rouen");
     expect(u.searchParams.get("limit")).toBe("1"); expect(u.searchParams.get("lat")).toBe("49.4432");
   });

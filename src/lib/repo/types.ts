@@ -1,3 +1,4 @@
+import type { Opening, OpeningStatus } from "../openings/types";
 import type { Activity, ActivityKind, Channel, Goal, MessageInput, Prospect, ProspectInput, ProspectPatch, Reference, RunStatus, Stage, SentMessage, Sequence, SequenceInput, Invoice, InvoiceInput, Offer, OfferInput, Quote, ScoreRule, SequenceRun, Template, TemplateInput } from "../types";
 
 /**
@@ -65,6 +66,11 @@ export interface Repo {
   undoInvoiceImport(batchId: string): Promise<void>;
   updateInvoice(id: string, patch: Partial<Pick<Invoice, "prospect_id" | "paid_on">>): Promise<Invoice>;
   deleteInvoice(id: string): Promise<void>;
+  /** Faux tant que la migration « ouvertures de commerces » n'est pas appliquée dans Supabase. */
+  hasOpenings(): Promise<boolean>;
+  /** Ouvertures repérées, les plus récentes d'abord. */
+  listOpenings(): Promise<Opening[]>;
+  updateOpenings(ids: string[], patch: { status?: OpeningStatus; prospect_id?: string | null }): Promise<Opening[]>;
   getSetting<T>(key: string): Promise<T | null>;
   setSetting<T>(key: string, value: T): Promise<void>;
   signOut(): Promise<void>;

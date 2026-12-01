@@ -9,7 +9,8 @@ import { IS_DEMO, SUPABASE_CONFIGURED, SUPABASE_KEY, SUPABASE_URL } from "./lib/
 export async function proxy(request: NextRequest) {
   if (IS_DEMO) return NextResponse.next();
   const { pathname } = request.nextUrl;
-  const open = pathname === "/login" || pathname.startsWith("/auth/");
+  // /api/openings/sync : appelée chaque matin par la tâche planifiée de Vercel (sans session) ; la route vérifie elle-même son accès.
+  const open = pathname === "/login" || pathname.startsWith("/auth/") || pathname === "/api/openings/sync";
   if (!SUPABASE_CONFIGURED) {
     return open ? NextResponse.next() : NextResponse.redirect(new URL("/login", request.url));
   }

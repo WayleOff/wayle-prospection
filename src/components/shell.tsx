@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BarChart3, CalendarCheck, CalendarDays, Columns3, Command, ExternalLink, Globe, Map, MessageSquare, Moon, MoreHorizontal, Package, Plus, Search, Settings, Sun, Users } from "lucide-react";
+import { BarChart3, Store, CalendarCheck, CalendarDays, Columns3, Command, ExternalLink, Globe, Map, MessageSquare, Moon, MoreHorizontal, Package, Plus, Search, Settings, Sun, Users } from "lucide-react";
 import { AppProvider, useApp } from "./app-provider";
 import { Button } from "./ui";
 import { QuickAdd } from "./quick-add";
@@ -10,6 +10,7 @@ import { CommandPalette } from "./command-palette";
 import { Toasts } from "./toasts";
 import { ProspectSheet } from "./prospect-sheet";
 import { ProspectMenuProvider } from "./prospect-menu";
+import { useOpenings } from "./openings-store";
 
 import { SITE_URL } from "@/lib/site";
 export { SITE_URL };
@@ -21,6 +22,7 @@ export const NAV = [
   { href: "/carte", label: "Carte", icon: Map },
   { href: "/calendrier", label: "Calendrier", icon: CalendarDays },
   { href: "/messages", label: "Messages", icon: MessageSquare },
+  { href: "/ouvertures", label: "Ouvertures", icon: Store },
   { href: "/offres", label: "Offres", icon: Package },
   { href: "/statistiques", label: "Statistiques", icon: BarChart3 },
   { href: "/site", label: "Site", icon: Globe },
@@ -87,6 +89,7 @@ function Frame({ children }: { children: ReactNode }) {
   if (seenPath !== pathname) { setSeenPath(pathname); setMore(false); } // le menu « Plus » se ferme à chaque changement de page
 
   const { setQuickAddOpen, setPaletteOpen, undoLast, toast } = app;
+  const newOpenings = useOpenings().newCount;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -123,6 +126,7 @@ function Frame({ children }: { children: ReactNode }) {
             <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined}
               className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm ${isActive(href) ? "bg-subtle font-medium" : "text-muted hover:bg-subtle hover:text-fg"}`}>
               <Icon size={17} aria-hidden /> {label}
+              {href === "/ouvertures" && newOpenings > 0 ? <span className="ml-auto rounded-full bg-accent px-1.5 text-[11px] font-medium text-accent-fg" aria-label={`${newOpenings} nouvelles`}>{newOpenings}</span> : null}
             </Link>
           ))}
           <a href={SITE_URL} target="_blank" rel="noopener" className="mt-2 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted hover:bg-subtle hover:text-fg">
@@ -175,7 +179,7 @@ function Frame({ children }: { children: ReactNode }) {
         {more ? (
           <div className="absolute bottom-full right-2 mb-2 w-48 rounded-xl border border-border bg-surface p-1 shadow-lg">
             {moreNav.map(({ href, label, icon: Icon }) => (
-              <Link key={href} href={href} className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm hover:bg-subtle"><Icon size={17} aria-hidden /> {label}</Link>
+              <Link key={href} href={href} className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm hover:bg-subtle"><Icon size={17} aria-hidden /> {label}{href === "/ouvertures" && newOpenings > 0 ? <span className="ml-auto rounded-full bg-accent px-1.5 text-[11px] font-medium text-accent-fg">{newOpenings}</span> : null}</Link>
             ))}
             <a href={SITE_URL} target="_blank" rel="noopener" className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm hover:bg-subtle"><ExternalLink size={17} aria-hidden /> Accéder au site</a>
           </div>

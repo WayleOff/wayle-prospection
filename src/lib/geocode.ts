@@ -1,11 +1,11 @@
-/** Adresse → coordonnées avec la Base Adresse Nationale (api-adresse.data.gouv.fr), service public gratuit, sans clé. */
+/** Adresse → coordonnées avec la Base Adresse Nationale, via le service de géocodage de la Géoplateforme (data.geopf.fr, IGN) : service public gratuit, sans clé. L'ancienne adresse api-adresse.data.gouv.fr est fermée fin janvier 2026. */
 export interface GeoHit { lat: number; lng: number; label: string; score: number }
 
-const ROUEN = { lat: 49.4432, lon: 1.0993 };
+export const ROUEN = { lat: 49.4432, lon: 1.0993 };
 
 export function geocodeUrl(address: string): string {
   const q = new URLSearchParams({ q: address.trim(), limit: "1", lat: String(ROUEN.lat), lon: String(ROUEN.lon) });
-  return `https://api-adresse.data.gouv.fr/search/?${q.toString()}`;
+  return `https://data.geopf.fr/geocodage/search/?${q.toString()}`;
 }
 
 /** Lit la réponse de l'API ; null si aucune adresse assez sûre (score < 0,5) ou réponse inattendue. */

@@ -1,11 +1,13 @@
 import type { Activity, Goal, Invoice, Stage, Offer, Prospect, Quote, ScoreRule, SentMessage, Sequence, SequenceRun, Template } from "../types";
+import type { Opening } from "../openings/types";
+import { demoOpenings } from "../openings/demo";
 import type { Repo } from "./types";
 import { DEMO_ACTIVITIES, DEMO_REFERENCE, activityDate, demoProspects } from "./demo-data";
 import { starterTemplates } from "../message";
 import { normalizeSteps } from "../sequence";
 
 const KEY = "wayle-prospection-demo-v1";
-interface Store { prospects: Prospect[]; activities: Activity[]; goals?: Goal[]; templates?: Template[]; messages?: SentMessage[]; sequences?: Sequence[]; runs?: SequenceRun[]; scoreRules?: ScoreRule[]; batches?: Record<string, string[]>; offers?: Offer[]; quotes?: Quote[]; settings?: Record<string, unknown>; invoices?: Invoice[]; invoiceBatches?: Record<string, string[]>; stages?: Stage[] }
+interface Store { prospects: Prospect[]; activities: Activity[]; goals?: Goal[]; templates?: Template[]; messages?: SentMessage[]; sequences?: Sequence[]; runs?: SequenceRun[]; scoreRules?: ScoreRule[]; batches?: Record<string, string[]>; offers?: Offer[]; quotes?: Quote[]; settings?: Record<string, unknown>; invoices?: Invoice[]; invoiceBatches?: Record<string, string[]>; stages?: Stage[]; openings?: Opening[] }
 
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
@@ -225,6 +227,13 @@ export function createDemoRepo(): Repo {
       Object.assign(row, patch); save(); return structuredClone(row);
     },
     async deleteInvoice(id) { const s = load(); s.invoices = (s.invoices ?? []).filter((i) => i.id !== id); save(); },
+    async hasOpenings() { return true; },
+    async listOpenings() { const s = load(); s.openings ??= demoOpenings(); save(); return structuredClone(s.openings); },
+    async updateOpenings(ids, patch) {
+      const s = load(); s.openings ??= demoOpenings(); const set = new Set(ids); const out: Opening[] = [];
+      for (const o of s.openings) if (set.has(o.id)) { Object.assign(o, patch); out.push(structuredClone(o)); }
+      save(); return out;
+    },
     async getSetting<T>(key: string) { return (structuredClone(load().settings?.[key]) ?? null) as T | null; },
     async setSetting(key, value) { const s = load(); (s.settings ??= {})[key] = structuredClone(value); save(); },
     async signOut() { /* pas de compte en démonstration */ },
