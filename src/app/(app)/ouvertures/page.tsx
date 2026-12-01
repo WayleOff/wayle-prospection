@@ -15,6 +15,8 @@ type Tab = "new" | "all" | "added" | "ignored";
 const TABS: { key: Tab; label: string }[] = [{ key: "new", label: "Nouvelles" }, { key: "all", label: "Toutes" }, { key: "added", label: "Ajoutées" }, { key: "ignored", label: "Ignorées" }];
 const SOURCE_LABEL = { sirene: "Registre officiel", presse: "Presse locale" } as const;
 const fmtDate = (iso: string | null) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : null);
+/** Sirene enregistre parfois un commerce avec une date de début d'activité à venir : c'est une ouverture prévue, pas une création passée. */
+const isUpcoming = (iso: string | null) => !!iso && iso.slice(0, 10) > new Date().toISOString().slice(0, 10);
 const ago = (iso: string) => {
   const h = Math.round((Date.now() - Date.parse(iso)) / 3600000);
   return h < 1 ? "il y a moins d'une heure" : h < 24 ? `il y a ${h} h` : `il y a ${Math.round(h / 24)} j`;
@@ -155,10 +157,11 @@ export default function Page() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate text-[15px] font-semibold">{x.name}</h2>
                       {x.status === "new" ? <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-fg">Nouveau</span> : null}
+                      {x.source === "sirene" && isUpcoming(x.opened_on) ? <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">À venir</span> : null}
                       <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted">{SOURCE_LABEL[x.source]}</span>
                     </div>
                     <p className="mt-0.5 text-[13px] text-muted">
-                      {[x.activity ?? family?.label, fmtDate(x.opened_on) ? `${x.source === "sirene" ? "créé le" : "article du"} ${fmtDate(x.opened_on)}` : null].filter(Boolean).join(" · ")}
+                      {[x.activity ?? family?.label, fmtDate(x.opened_on) ? `${x.source === "sirene" ? (isUpcoming(x.opened_on) ? "ouverture prévue le" : "créé le") : "article du"} ${fmtDate(x.opened_on)}` : null].filter(Boolean).join(" · ")}
                     </p>
                     <p className="mt-1 flex items-start gap-1.5 text-[13px]"><MapPin size={14} className="mt-0.5 shrink-0 text-muted" aria-hidden />
                       <span>{x.address ?? x.city ?? "Adresse inconnue"}{x.distance_km != null ? <span className="text-muted"> · {x.distance_km.toLocaleString("fr-FR")} km de Rouen</span> : null}</span></p>
