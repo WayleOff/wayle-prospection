@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getRepo } from "@/lib/repo";
+import { geocode } from "@/lib/geocode";
 import { addDays, today as todayStr } from "@/lib/labels";
 import { isMessageAction, planAfter, planStart, progressOf, stageStopsSequence, stepByNo } from "@/lib/sequence";
 import { RELANCE_DAYS } from "@/lib/message";
@@ -250,9 +251,20 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
         const s = scoreOf({ ...before, ...patch });
         if (s !== before.score) patch = { ...patch, score: s };
       }
+      // Une adresse modifiée rend l'ancienne position fausse : on l'efface, puis on la recalcule ci-dessous.
+      const addressChanged = "address" in patch && !("lat" in patch) && (patch.address ?? null) !== (before.address ?? null);
+      if (addressChanged) patch = { ...patch, lat: null, lng: null };
       setProspects((l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x))); // affichage immédiat
       try { replace(await repo.updateProspect(id, patch)); }
       catch (e) { replace(before); fail(e, "Enregistrement impossible"); return; }
+      if (addressChanged && patch.address?.trim()) {
+        // Adresse enregistrée : on la place aussitôt sur la carte (Base Adresse Nationale, service public).
+        try {
+          const hit = await geocode(patch.address);
+          if (hit) { replace(await repo.updateProspect(id, { lat: hit.lat, lng: hit.lng })); toast("Adresse enregistrée et placée sur la carte"); }
+          else toast("Adresse enregistrée, mais introuvable sur la carte : indique le numéro, la rue et la ville.", { kind: "error" });
+        } catch { toast("Adresse enregistrée. Position non calculée pour l'instant : utilise « Localiser les adresses » sur la carte.", { kind: "error" }); }
+      }
       // Une réponse (étape « Répondu » ou au-delà) ou « Ne pas contacter » arrête la séquence en cours.
       if (runOf(id) && ((patch.stage_id && stageStopsSequence(ready.stages, patch.stage_id)) || patch.do_not_contact === true)) {
         await stopRun(id, "stopped_reply", before.name);
