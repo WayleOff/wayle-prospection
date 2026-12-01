@@ -88,7 +88,7 @@ export class SireneError extends Error {
   constructor(public code: "no_key" | "bad_key" | "rate_limited" | "unreachable" | "upstream", message: string) { super(message); }
 }
 
-export interface SireneDeps { apiKey: string; fetchImpl?: typeof fetch; maxPages?: number; timeoutMs?: number }
+export interface SireneDeps { apiKey: string; fetchImpl?: typeof fetch; maxPages?: number; timeoutMs?: number; /** Durée maximale de la lecture (ms) : au-delà, on s'arrête et on le signale. */ maxMs?: number }
 
 /** Message d'explication renvoyé par l'API dans le corps d'une erreur (« header.message »), raccourci. */
 async function apiMessage(res: Response): Promise<string> {
@@ -98,11 +98,13 @@ async function apiMessage(res: Response): Promise<string> {
 }
 
 /** Parcourt les résultats (pagination par curseur) et renvoie les établissements lisibles, dans la limite de `maxPages`. */
-export async function fetchSirene(since: string, deps: SireneDeps): Promise<{ items: OpeningCandidate[]; total: number }> {
+export async function fetchSirene(since: string, deps: SireneDeps): Promise<{ items: OpeningCandidate[]; total: number; seen: number; partial: boolean }> {
   const f = deps.fetchImpl ?? fetch;
   const items: OpeningCandidate[] = [];
-  let cursor = "*", total = 0, variant = 0, firstError = "";
-  for (let page = 0; page < (deps.maxPages ?? 6); page++) {
+  let cursor = "*", total = 0, variant = 0, firstError = "", seen = 0, partial = false;
+  const started = Date.now(), maxPages = deps.maxPages ?? 12;
+  for (let page = 0; ; page++) {
+    if (page >= maxPages || (page > 0 && Date.now() - started > (deps.maxMs ?? 55000))) { partial = true; break; }
     let res: Response;
     for (;;) {
       try {
@@ -122,12 +124,12 @@ export async function fetchSirene(since: string, deps: SireneDeps): Promise<{ it
     const json = obj(await res.json().catch(() => null));
     const header = obj(json.header);
     total = Number(header.total) || total;
-    for (const e of Array.isArray(json.etablissements) ? json.etablissements : []) { const c = parseEstablishment(e); if (c) items.push(c); }
+    for (const e of Array.isArray(json.etablissements) ? json.etablissements : []) { seen++; const c = parseEstablishment(e); if (c) items.push(c); }
     const next = typeof header.curseurSuivant === "string" ? header.curseurSuivant : cursor;
     if (!next || next === cursor) break;
     cursor = next;
   }
-  return { items, total };
+  return { items, total, seen, partial };
 }
 
 export { RADIUS_KM };

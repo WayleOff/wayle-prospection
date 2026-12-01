@@ -157,6 +157,7 @@ class Mem implements SyncStore {
   settings = new Map<string, unknown>(); rows = new Map<string, OpeningCandidate>();
   async getSetting<T>(k: string) { return (this.settings.get(k) ?? null) as T | null; }
   async setSetting<T>(k: string, v: T) { this.settings.set(k, v); }
+  async knownIds(ids: string[]) { return new Set(ids.filter((i) => this.rows.has(i))); }
   async insertNew(list: OpeningCandidate[]) { let n = 0; for (const c of list) if (!this.rows.has(c.external_id)) { this.rows.set(c.external_id, c); n++; } return n; }
 }
 
@@ -196,6 +197,44 @@ describe("synchronisation", () => {
     store.settings.set(SETTING_SYNC, { at: "x", sirene: { ok: true, found: 0, added: 0, skipped: 0, last_ok: "2026-11-30T05:00:00.000Z" }, presse: { ok: false, found: 0, added: 0 } });
     const r = await runSync({ store, sireneKey: "K", fetchImpl: bad, now: new Date("2026-12-02T05:00:00Z") });
     expect(r.sirene.ok).toBe(false); expect(r.sirene.error).toContain("INSEE_API_KEY"); expect(r.sirene.last_ok).toBe("2026-11-30T05:00:00.000Z");
+  });
+
+  it("remonte à 60 jours à la demande, et à 60 jours aussi à la toute première actualisation", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (u: string) => { urls.push(decodeURIComponent(u)); return new Response("{}", { status: 404 }); }) as unknown as typeof fetch;
+    await runSync({ store: new Mem(), sireneKey: "K", fetchImpl, now: new Date("2026-12-02T05:00:00Z") });
+    expect(urls[0]).toContain("[2026-10-03 TO *]");
+    const store = new Mem();
+    store.settings.set(SETTING_SYNC, { at: "x", sirene: { ok: true, found: 0, added: 0, skipped: 0, last_ok: "2026-12-01T05:00:00.000Z" }, presse: { ok: false, found: 0, added: 0 } });
+    await runSync({ store, sireneKey: "K", fetchImpl, now: new Date("2026-12-02T05:00:00Z"), backfillDays: 30 });
+    expect(urls[1]).toContain("[2026-11-02 TO *]");
+  });
+
+  it("ne replace pas les ouvertures déjà connues et ne fait pas avancer la date si des adresses restent à placer", async () => {
+    const store = new Mem();
+    const noPos = (siret: string) => raw({ siret, adresseEtablissement: { ...raw().adresseEtablissement, coordonneeLambertAbscisseEtablissement: null, coordonneeLambertOrdonneeEtablissement: null } });
+    store.rows.set("OLD", { source: "sirene", external_id: "OLD" } as OpeningCandidate);
+    const page = { header: { total: 4, curseurSuivant: "*" }, etablissements: [noPos("OLD"), noPos("N1"), noPos("N2"), noPos("N3")] };
+    const fetchImpl = (async () => new Response(JSON.stringify(page), { status: 200 })) as unknown as typeof fetch;
+    const asked: string[] = [];
+    const geocodeImpl = async (q: string) => { asked.push(q); return { lat: 49.44, lng: 1.1 }; };
+    const r = await runSync({ store, sireneKey: "K", fetchImpl, now: new Date("2026-12-02T05:00:00Z"), geocodeImpl, geocodeCap: 2 });
+    expect(asked).toHaveLength(2); // OLD est déjà connue : on ne dépense pas d'adresse dessus
+    expect(r.sirene).toMatchObject({ ok: true, added: 2, skipped: 1 });
+    expect(r.sirene.last_ok).toBeUndefined();
+    const r2 = await runSync({ store, sireneKey: "K", fetchImpl, now: new Date("2026-12-02T06:00:00Z"), geocodeImpl, geocodeCap: 2 });
+    expect(r2.sirene).toMatchObject({ added: 1, skipped: 0 });
+    expect(r2.sirene.last_ok).toBe("2026-12-02T06:00:00.000Z");
+  });
+
+  it("compte ce qui est écarté : fiches illisibles, trop loin, activités exclues", async () => {
+    const store = new Mem();
+    const hidden = raw({ siret: "H", enseigne1Etablissement: "[ND]", uniteLegale: { denominationUniteLegale: "[ND]", nomUniteLegale: "[ND]" } });
+    const far = raw({ siret: "F", adresseEtablissement: { ...raw().adresseEtablissement, coordonneeLambertAbscisseEtablissement: "652000", coordonneeLambertOrdonneeEtablissement: "6862000" } });
+    const hold = raw({ siret: "X", periodesEtablissement: [{ activitePrincipaleEtablissement: "64.20Z" }] });
+    const fetchImpl = (async () => new Response(JSON.stringify({ header: { total: 4, curseurSuivant: "*" }, etablissements: [raw(), hidden, far, hold] }), { status: 200 })) as unknown as typeof fetch;
+    const r = await runSync({ store, sireneKey: "K", fetchImpl, now: new Date("2026-12-02T05:00:00Z"), geocodeImpl: async () => null });
+    expect(r.sirene).toMatchObject({ found: 1, unusable: 1, outside: 1, excluded: 1, partial: false });
   });
 
   it("respecte les exclusions réglées par Jonas", async () => {

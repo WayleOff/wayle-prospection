@@ -31,7 +31,18 @@ export type OpeningCandidate = Omit<Opening, "id" | "status" | "prospect_id" | "
 /** Résultat de la dernière actualisation, gardé dans les réglages (clé « openings_sync »). */
 export interface SyncReport {
   at: string;
-  sirene: SourceReport & { skipped: number };
+  sirene: SourceReport & {
+    /** Adresses laissées pour la prochaine actualisation (trop nombreuses à placer d'un coup). */
+    skipped: number;
+    /** Fiches lues mais inutilisables : nom masqué (diffusion partielle), fermées… */
+    unusable?: number;
+    /** Établissements trouvés mais situés à plus de 30 km. */
+    outside?: number;
+    /** Écartés par la liste des activités non suivies. */
+    excluded?: number;
+    /** La lecture s'est arrêtée avant la fin (délai ou nombre de pages) : la prochaine actualisation reprend. */
+    partial?: boolean;
+  };
   presse: SourceReport;
 }
 
