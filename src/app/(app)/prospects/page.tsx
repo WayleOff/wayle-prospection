@@ -198,7 +198,7 @@ export default function Page() {
                       <td className="w-9 py-2.5 pl-3" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" aria-label={`Sélectionner ${p.name}`} checked={selected.has(p.id)} onChange={() => undefined} onClick={(e) => toggleOne(p.id, i, e.shiftKey)} className="size-4 accent-[var(--accent)]" />
                       </td>
-                      <td className="px-3 py-2.5"><div className="font-medium">{p.name}</div>{p.instagram ? <div className="text-xs text-muted">{p.instagram}</div> : null}</td>
+                      <td className="px-3 py-2.5"><div className="font-medium">{p.name}</div>{p.instagram ? <div className="text-xs text-muted">{p.instagram}</div> : null}{p.address ? <div className="max-w-[22rem] truncate text-xs text-muted" title={p.address}>{p.address}</div> : null}</td>
                       <td className="px-3 py-2.5 text-muted">{catName(p.category_id)}</td>
                       <td className="px-3 py-2.5"><span className="inline-flex items-center gap-1.5">{st ? <Dot color={st.color} /> : null}{st?.name}</span></td>
                       <td className="px-3 py-2.5"><span className="inline-flex items-center gap-1.5"><Dot color={HEAT_COLOR[p.heat]} />{HEAT_LABEL[p.heat]}</span></td>
@@ -221,7 +221,7 @@ export default function Page() {
                 <li key={p.id} className="relative" onContextMenu={onContextMenu(p.id)}>
                   <button type="button" onClick={() => open(p.id)} className={`w-full rounded-xl border bg-surface p-3.5 pl-11 text-left active:bg-subtle ${selected.has(p.id) ? "border-accent/60" : "border-border"}`}>
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0"><div className="truncate font-medium">{p.name}</div><div className="truncate text-xs text-muted">{[catName(p.category_id), p.instagram].filter(Boolean).join(" · ")}</div></div>
+                      <div className="min-w-0"><div className="truncate font-medium">{p.name}</div><div className="truncate text-xs text-muted">{[catName(p.category_id), p.instagram].filter(Boolean).join(" · ")}</div>{p.address ? <div className="truncate text-xs text-muted">{p.address}</div> : null}</div>
                       <span className="mr-8 inline-flex shrink-0 items-center gap-1.5 text-xs"><Dot color={HEAT_COLOR[p.heat]} />{HEAT_LABEL[p.heat]}</span>
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-2 text-xs">

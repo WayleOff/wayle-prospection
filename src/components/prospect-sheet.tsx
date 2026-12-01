@@ -288,6 +288,7 @@ function Sheet({ p, onClose }: { p: Prospect; onClose: () => void }) {
             <Pick<District> id="f-dist" label="Quartier" value={p.district} empty="—" options={(Object.keys(DISTRICT_LABEL) as District[]).map((d) => ({ value: d, label: DISTRICT_LABEL[d] }))} onChange={(v) => void save({ district: v })} />
           </div>
           <Text id="f-addr" label="Adresse" value={p.address} onSave={(v) => void save({ address: v })} />
+          {p.address ? <p className="-mt-1 text-xs text-muted" data-testid="addr-status">{p.lat != null && p.lng != null ? "Placée sur la carte." : "Pas encore placée sur la carte."}</p> : null}
         </section>
 
         <AnalysisBlock p={p} />
