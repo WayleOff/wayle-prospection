@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Activity, Category, Goal, Invoice, Profile, Prospect, Offer, Quote, Reference, ScoreRule, SentMessage, Sequence, SequenceRun, SequenceStep, Stage, Tag, Template } from "../types";
 import { normalizeSteps } from "../sequence";
+import type { Opening } from "../openings/types";
 import type { Repo } from "./types";
 
 type Row = Record<string, unknown> & { id: string; prospect_tags?: { tag_id: string }[] };
@@ -17,6 +18,8 @@ const QUOTE_COLS_BASE = "id, number, prospect_id, lines, total_cents, status, cr
 const QUOTE_COLS = `${QUOTE_COLS_BASE}, deposit_percent`;
 const INVOICE_COLS = "id, number, prospect_id, client_name, issued_on, paid_on, total_ht_cents, vat_cents, total_cents, kind, source, created_at";
 const OFFER_COLS = "id, name, description, price_cents, is_recurring, is_active";
+export const OPENING_COLS = "id, source, external_id, name, activity, naf_code, address, postal_code, city, lat, lng, distance_km, opened_on, source_url, summary, status, prospect_id, found_at";
+const toOpening = (r: Record<string, unknown>): Opening => ({ ...(r as unknown as Opening), distance_km: r.distance_km == null ? null : Number(r.distance_km) });
 const PAGE = 1000; // limite de lignes par requête de l'API Supabase
 
 /** Colonnes techniques de la base qui n'existent pas côté application. */
@@ -420,6 +423,27 @@ export function createSupabaseRepo(sb: SupabaseClient): Repo {
     async deleteInvoice(id) {
       const { error } = await sb.from("invoices").delete().eq("id", id);
       fail(error);
+    },
+
+    async hasOpenings() { const { error } = await sb.from("openings").select("id").limit(1); return !error; },
+
+    async listOpenings() {
+      const out: Opening[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await sb.from("openings").select(OPENING_COLS)
+          .order("found_at", { ascending: false }).order("id").range(from, from + PAGE - 1);
+        fail(error);
+        out.push(...(data as Record<string, unknown>[]).map(toOpening));
+        if (data.length < PAGE) break;
+      }
+      return out;
+    },
+
+    async updateOpenings(ids, patch) {
+      if (ids.length === 0) return [];
+      const { data, error } = await sb.from("openings").update(patch).in("id", ids).select(OPENING_COLS);
+      fail(error);
+      return (data as Record<string, unknown>[]).map(toOpening);
     },
 
     async getSetting<T>(key: string) {

@@ -72,7 +72,7 @@ export default function Page() {
           <span>{toLocate.length} fiche{toLocate.length > 1 ? "s ont" : " a"} une adresse mais pas de position.</span>
           {progress ? <><span className="tabular-nums text-muted">{progress.done}/{progress.total}</span><Button size="sm" onClick={() => abort.current?.abort()}>Arrêter</Button></>
             : <Button size="sm" onClick={() => void locate()}>Localiser les adresses</Button>}
-          <span className="text-xs text-muted">Les adresses sont envoyées à api-adresse.data.gouv.fr (service public).</span>
+          <span className="text-xs text-muted">Les adresses sont envoyées à data.geopf.fr (géocodage de l&apos;IGN, service public).</span>
         </div>
       ) : null}
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_16rem]">
