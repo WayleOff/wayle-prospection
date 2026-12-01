@@ -14,6 +14,15 @@ export function supabaseSyncStore(sb: SupabaseClient): SyncStore {
       const { error } = await sb.from("settings").upsert({ key, value }, { onConflict: "key" });
       if (error) throw new Error(error.message);
     },
+    async knownIds(ids: string[]) {
+      const known = new Set<string>();
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await sb.from("openings").select("external_id").in("external_id", ids.slice(i, i + 200));
+        if (error) throw new Error(error.message);
+        for (const r of (data ?? []) as { external_id: string }[]) known.add(r.external_id);
+      }
+      return known;
+    },
     async insertNew(rows: OpeningCandidate[]) {
       let created = 0;
       for (let i = 0; i < rows.length; i += 200) {

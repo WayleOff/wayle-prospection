@@ -40,10 +40,10 @@ export function useOpenings() {
     try { await getRepo().setSetting(SETTING_EXCLUDED, excluded); return true; } catch { set({ excluded: before }); return false; }
   }, []);
 
-  const refresh = useCallback(async (): Promise<{ ok: boolean; message?: string }> => {
+  const refresh = useCallback(async (days?: number): Promise<{ ok: boolean; message?: string }> => {
     set({ syncing: true });
     try {
-      const res = await fetch("/api/openings/sync", { method: "POST" });
+      const res = await fetch("/api/openings/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(days ? { days } : {}) });
       const json = (await res.json().catch(() => null)) as (SyncReport & { message?: string; error?: string }) | null;
       if (!res.ok || !json) return { ok: false, message: json?.message ?? json?.error ?? "L'actualisation a échoué." };
       await load();

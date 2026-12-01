@@ -61,8 +61,8 @@ export default function Page() {
     const prev = new Map(o.list.filter((x) => ids.includes(x.id)).map((x) => [x.id, x.status]));
     if (await o.setStatus(ids, status) && msg) toast(msg, { undo: async () => { for (const [id, st] of prev) await o.setStatus([id], st); } });
   };
-  const refresh = async () => {
-    const r = await o.refresh();
+  const refresh = async (days?: number) => {
+    const r = await o.refresh(days);
     toast(r.ok ? "Ouvertures actualisées" : r.message ?? "L'actualisation a échoué.", { kind: r.ok ? undefined : "error" });
   };
 
@@ -82,7 +82,8 @@ export default function Page() {
         </div>
         <div className="ml-auto flex items-center gap-2">
           <Button variant="ghost" size="sm" onClick={() => setShowRules((v) => !v)} aria-expanded={showRules}><Settings2 size={14} aria-hidden /> Activités suivies</Button>
-          <Button variant="secondary" disabled={o.syncing || !o.available || mode === "demo"} onClick={refresh}><RefreshCw size={15} aria-hidden className={o.syncing ? "animate-spin" : ""} /> {o.syncing ? "Actualisation…" : "Actualiser"}</Button>
+          <Button variant="ghost" size="sm" disabled={o.syncing || !o.available || mode === "demo"} onClick={() => refresh(60)} title="Relit les deux derniers mois, pour rattraper ce qui aurait manqué">Rechercher sur 2 mois</Button>
+          <Button variant="secondary" disabled={o.syncing || !o.available || mode === "demo"} onClick={() => refresh()}><RefreshCw size={15} aria-hidden className={o.syncing ? "animate-spin" : ""} /> {o.syncing ? "Actualisation…" : "Actualiser"}</Button>
         </div>
       </div>
       <p className="mt-1 text-xs text-muted">
@@ -90,6 +91,12 @@ export default function Page() {
           : report ? `Dernière actualisation ${ago(report.at)}. Mise à jour automatique chaque matin.` : "Aucune actualisation pour l'instant : lance-la avec le bouton, elle se fera ensuite chaque matin."}
       </p>
 
+      {report && !report.sirene.disabled && report.sirene.ok ? (
+        <p className="mt-0.5 text-xs text-muted">
+          Registre officiel : {report.sirene.found} dans le rayon{report.sirene.outside ? `, ${report.sirene.outside} trop loin` : ""}{report.sirene.excluded ? `, ${report.sirene.excluded} dans les activités non suivies` : ""}{report.sirene.unusable ? `, ${report.sirene.unusable} fiches inutilisables (nom masqué par l'Insee ou établissement fermé)` : ""}
+          {report.sirene.partial || report.sirene.skipped ? ". Lecture incomplète : la prochaine actualisation reprend où celle-ci s'est arrêtée." : "."}
+        </p>
+      ) : null}
       {!o.available ? <div className="mt-4"><OpeningsSqlNotice /></div> : null}
       {problems.map(([label, r]) => (
         <p key={label} role="status" className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px]">Source « {label} » : {r.error}</p>

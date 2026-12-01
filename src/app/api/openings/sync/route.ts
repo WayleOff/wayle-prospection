@@ -10,10 +10,11 @@ export const maxDuration = 120;
 
 const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
-async function run(client: Parameters<typeof supabaseSyncStore>[0]) {
+async function run(client: Parameters<typeof supabaseSyncStore>[0], backfillDays?: number) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const report = await runSync({
     store: supabaseSyncStore(client),
+    backfillDays,
     sireneKey: process.env.INSEE_API_KEY || undefined,
     claude: apiKey ? { apiKey, model: process.env.ANTHROPIC_MODEL || undefined, baseUrl: process.env.ANTHROPIC_BASE_URL, timeoutMs: 60000 } : undefined,
   });
@@ -30,9 +31,12 @@ export async function GET(request: Request) {
 }
 
 /** Bouton « Actualiser » : réservé aux membres de l'équipe, avec leurs droits (RLS). */
-export async function POST() {
+export async function POST(request: Request) {
   if (IS_DEMO) return Response.json({ error: "demo", message: "Mode démonstration : l'actualisation automatique n'est pas disponible." }, { status: 503 });
   const denied = await requireMember();
   if (denied) return denied;
-  return run(await supabaseServer());
+  // Rattrapage à la demande : { "days": 60 } remonte à 60 jours (90 au plus).
+  const body = (await request.json().catch(() => null)) as { days?: unknown } | null;
+  const days = typeof body?.days === "number" && Number.isFinite(body.days) ? Math.min(90, Math.max(1, Math.round(body.days))) : undefined;
+  return run(await supabaseServer(), days);
 }
